@@ -38,7 +38,7 @@ TOKEN = "tok-a"
 #: The orchestrator repo's synced fixture `tests/fixtures/shared/saved_search_input_for_sale.json`
 #: (the output of the property server's `build_saved_search_input`), copied here as the shape a
 #: VALID proposal has. If the property server changes that shape, this copy must follow.
-REAL_FOR_SALE = {
+REAL_FOR_SALE: dict[str, Any] = {
     "criteriaSummary": "2+ bed, Echo Park, for sale",
     "esQuery": json.dumps(
         {
