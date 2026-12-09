@@ -237,3 +237,6 @@ $RECYCLE.BIN/
 # Written by the CI audit step / `tasks.py audit`
 audit.log
 .vscode/settings.json
+
+# Local secrets (docker-compose.local.yml reads this)
+.env.local

@@ -4,7 +4,7 @@ services:
     ports:
       - "6001:6001"
     env_file:
-      - .env                        # GUESTSITE_SAVED_SEARCH_BASE_URL, PROPERTY_SEARCH_INTERNAL_URL, etc. — never commit this
+      - .env.local                  # GUESTSITE_SAVED_SEARCH_BASE_URL, PROPERTY_SEARCH_INTERNAL_URL, etc. — never commit this
     environment:
       MCP_TRANSPORT: streamable-http
       MCP_HOST: 0.0.0.0
