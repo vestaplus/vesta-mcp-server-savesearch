@@ -17,8 +17,8 @@ from unittest.mock import AsyncMock
 
 from mcp.server.fastmcp import FastMCP
 import pytest
-from tests._criteria import VALID_ES_QUERY, criteria_url, filters
 
+from _criteria import VALID_ES_QUERY, criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.models import SavedSearchRecord
 from vesta_saved_search.naming import criteria_shape_message, criteria_shape_problems

@@ -18,8 +18,8 @@ from unittest.mock import AsyncMock
 
 from mcp.server.fastmcp import FastMCP
 import pytest
-from tests._criteria import criteria_url, filters
 
+from _criteria import criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.errors import SavedSearchUpstreamError
 from vesta_saved_search.models import SavedSearchRecord

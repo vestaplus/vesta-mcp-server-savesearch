@@ -24,8 +24,8 @@ from typing import Any
 import httpx
 from mcp.shared.memory import create_connected_server_and_client_session
 import pytest
-from tests._criteria import criteria_url, filters
 
+from _criteria import criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.identity import META_TOKEN_KEY
 from vesta_saved_search.proposals import ProposalStore

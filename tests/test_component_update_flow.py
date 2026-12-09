@@ -17,8 +17,8 @@ from typing import Any
 import httpx
 from mcp.shared.memory import create_connected_server_and_client_session
 import pytest
-from tests._criteria import VALID_ES_QUERY, criteria_url, filters
 
+from _criteria import VALID_ES_QUERY, criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.es_query_client import EsQueryClient
 from vesta_saved_search.identity import META_TOKEN_KEY
