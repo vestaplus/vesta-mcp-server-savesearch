@@ -25,6 +25,8 @@ from vesta_saved_search.frequency import frequency_to_schedule_interval
 from vesta_saved_search.identity import bearer_token_from_meta
 from vesta_saved_search.models import SavedSearchRecord
 from vesta_saved_search.naming import (
+    criteria_shape_message,
+    criteria_shape_problems,
     dedupe_fallback_name,
     fallback_name,
     find_by_fingerprint,
@@ -582,6 +584,20 @@ def register_tools(
             # `params.searchUrl` are both already set (see above) -- the
             # `is None` legs are unreachable, kept only so mypy can narrow
             # both to non-None for the `url_matches_filters` call.
+            # Same shape check as the create path, applied only when the criteria really change:
+            # a rename or a frequency change resends the stored criteria, which may predate it.
+            if (
+                search_filters is not None
+                and params.searchUrl is not None
+                and params.esQuery is not None
+            ):
+                shape_problems = criteria_shape_problems(
+                    search_filters, params.searchUrl, params.esQuery
+                )
+                if shape_problems:
+                    return {
+                        key: {"status": "invalid", "message": criteria_shape_message(shape_problems)}
+                    }
             if (
                 search_filters is None  # pragma: no cover
                 or params.searchUrl is None  # pragma: no cover
@@ -858,6 +874,18 @@ def register_tools(
             frequency_to_schedule_interval(params.notificationFrequency)
         except ValueError as exc:
             return {PROPOSE_SAVED_SEARCH_KEY: {"status": "invalid", "message": str(exc)}}
+
+        # Criteria the model built by hand (not from `build_saved_search_input`) are refused
+        # here, before any HTTP call and before the link/filters consistency check, because a
+        # hand-built pair is consistent with itself. See `criteria_shape_problems`.
+        shape_problems = criteria_shape_problems(params.searchFilters, params.searchUrl, params.esQuery)
+        if shape_problems:
+            return {
+                PROPOSE_SAVED_SEARCH_KEY: {
+                    "status": "invalid",
+                    "message": criteria_shape_message(shape_problems),
+                }
+            }
 
         if not url_matches_filters(params.searchUrl, params.searchFilters):
             # Failing here, before any HTTP call, tells the user before they

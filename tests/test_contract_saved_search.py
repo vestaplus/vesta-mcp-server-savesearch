@@ -92,10 +92,12 @@ def _unique_name(label: str) -> str:
 
 
 def _filters_for(city: str) -> dict[str, Any]:
-    # 🔴 SortBy is REQUIRED on create -- newly confirmed here. Omitting it
-    # does not silently default (unlike the traps client.py documents); the
-    # real API rejects the request outright with a 400 naming the field:
+    # 🔴 SortBy is REQUIRED on create; the API does not default it (trap 6 in
+    # client.py). Omitting it does not silently default (unlike the first five
+    # traps); the real API rejects the request outright with a 400 naming the field:
     # `{"errors": {"SearchFilters.SortBy": ["The SortBy field is required."]}}`.
+    # This helper therefore always supplies it, and `propose_saved_search` refuses
+    # criteria without it (S22.3) so the failure shows up before the user confirms.
     return {"city": city, "mode": "forSale", "status": "active,comingSoon", "SortBy": "new"}
 
 

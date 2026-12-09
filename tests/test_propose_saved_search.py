@@ -18,6 +18,7 @@ from unittest.mock import AsyncMock
 
 from mcp.server.fastmcp import FastMCP
 import pytest
+from tests._criteria import criteria_url, filters
 
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.errors import SavedSearchUpstreamError
@@ -52,7 +53,7 @@ def _record(**overrides: Any) -> SavedSearchRecord:
         "saved_search_id": 1,
         "name": "Existing Search",
         "search_mode": "forSale",
-        "search_filters": {"city": "Malibu"},
+        "search_filters": filters(city="Malibu"),
         "search_url": "explore/listings/saved-search/1/for-sale?city=Malibu",
         "notification_frequency": "never",
         "new_listings_count": 0,
@@ -67,9 +68,9 @@ def _params(**overrides: Any) -> ProposeSavedSearchParams:
     defaults: dict[str, Any] = {
         "name": "Del Mar Homes",
         "nameWasGenerated": False,
-        "searchFilters": {"city": "Del Mar"},
+        "searchFilters": filters(city="Del Mar"),
         "esQuery": '{"bool": {}}',
-        "searchUrl": "explore/listings/for-sale?city=Del%20Mar",
+        "searchUrl": criteria_url("explore/listings/for-sale", city="Del Mar"),
         "searchMode": "forSale",
         "criteriaSummary": "Del Mar, for sale",
         "unsupportedFilters": [],
@@ -129,7 +130,10 @@ async def test_url_inconsistent_with_filters_is_refused_before_any_http_call() -
 
     result = await _propose(
         app,
-        _params(searchFilters={"area": "17"}, searchUrl="explore/listings/for-sale?area=11"),
+        _params(
+            searchFilters=filters(area="17"),
+            searchUrl=criteria_url("explore/listings/for-sale", area="11"),
+        ),
         _FakeCtx(token=TOKEN),
     )
 
@@ -140,7 +144,7 @@ async def test_url_inconsistent_with_filters_is_refused_before_any_http_call() -
 
 async def test_criteria_already_saved_takes_precedence_over_name_exists() -> None:
     """A record matching BOTH name and criteria -> criteria_already_saved, not name_exists."""
-    existing = _record(name="Del Mar Homes", search_filters={"city": "Del Mar"})
+    existing = _record(name="Del Mar Homes", search_filters=filters(city="Del Mar"))
     client = _client([existing])
     app = _app_with(client, ProposalStore())
 
@@ -152,7 +156,7 @@ async def test_criteria_already_saved_takes_precedence_over_name_exists() -> Non
 
 
 async def test_criteria_already_saved_names_the_existing_search() -> None:
-    existing = _record(name="My Malibu Search", search_filters={"city": "Del Mar"})
+    existing = _record(name="My Malibu Search", search_filters=filters(city="Del Mar"))
     client = _client([existing])
     app = _app_with(client, ProposalStore())
 
@@ -163,7 +167,7 @@ async def test_criteria_already_saved_names_the_existing_search() -> None:
 
 
 async def test_user_stated_name_collision_asks_name_exists() -> None:
-    existing = _record(name="Del Mar Homes", search_filters={"city": "Malibu"})
+    existing = _record(name="Del Mar Homes", search_filters=filters(city="Malibu"))
     client = _client([existing])
     app = _app_with(client, ProposalStore())
 
@@ -178,7 +182,7 @@ async def test_user_stated_name_collision_asks_name_exists() -> None:
 async def test_generated_name_collision_never_asks_the_user() -> None:
     """Paired with the test above: SAME name collision, opposite nameWasGenerated,
     opposite outcome -- asserted together so nobody 'simplifies' them back together."""
-    existing = _record(name="Del Mar Homes", search_filters={"city": "Malibu"})
+    existing = _record(name="Del Mar Homes", search_filters=filters(city="Malibu"))
     client = _client([existing])
     app = _app_with(client, ProposalStore())
 
@@ -192,7 +196,7 @@ async def test_generated_name_collision_never_asks_the_user() -> None:
 
 
 async def test_intent_create_new_with_existing_user_stated_name_is_refused() -> None:
-    existing = _record(name="Del Mar Homes", search_filters={"city": "Malibu"})
+    existing = _record(name="Del Mar Homes", search_filters=filters(city="Malibu"))
     client = _client([existing])
     app = _app_with(client, ProposalStore())
 
@@ -209,7 +213,7 @@ async def test_intent_create_new_with_existing_user_stated_name_is_refused() -> 
 async def test_two_consecutive_generated_name_collisions_trigger_the_fallback() -> None:
     """🔴 Two consecutive failures -> the deterministic fallback fires, and its
     output is asserted exactly."""
-    existing = _record(name="Del Mar Homes", search_filters={"city": "Malibu"})
+    existing = _record(name="Del Mar Homes", search_filters=filters(city="Malibu"))
     client = _client([existing])
     store = ProposalStore()
     app = _app_with(client, store)
@@ -367,8 +371,8 @@ async def test_second_proposal_for_the_same_user_supersedes_the_first() -> None:
         app,
         _params(
             name="Second Search",
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Malibu"),
         ),
         _FakeCtx(token=TOKEN),
     )

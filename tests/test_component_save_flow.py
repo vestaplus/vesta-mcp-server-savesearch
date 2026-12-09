@@ -24,6 +24,7 @@ from typing import Any
 import httpx
 from mcp.shared.memory import create_connected_server_and_client_session
 import pytest
+from tests._criteria import criteria_url, filters
 
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.identity import META_TOKEN_KEY
@@ -40,9 +41,9 @@ TOKEN_B = "eyJhbGciOiJIUzI1NiJ9.fake-user-b.propose-confirm-sig-b"
 _VALID_PROPOSAL_INPUT: dict[str, Any] = {
     "name": "Del Mar Homes",
     "nameWasGenerated": False,
-    "searchFilters": {"city": "Del Mar"},
+    "searchFilters": filters(city="Del Mar"),
     "esQuery": '{"bool": {}}',
-    "searchUrl": "explore/listings/for-sale?city=Del%20Mar",
+    "searchUrl": criteria_url("explore/listings/for-sale", city="Del Mar"),
     "searchMode": "forSale",
     "criteriaSummary": "Del Mar, for sale",
     "unsupportedFilters": [],
@@ -202,8 +203,8 @@ async def test_walking_every_propose_branch_keeps_the_write_count_at_zero() -> N
         )
         collision_input = dict(
             _VALID_PROPOSAL_INPUT,
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Malibu"),
         )
         collision = await client.call_tool(
             "propose_saved_search", {"params": collision_input}, meta={META_TOKEN_KEY: TOKEN_A}
@@ -230,14 +231,14 @@ async def test_a_proposalid_from_one_user_is_refused_with_another_users_token() 
         proposal_a_input = dict(
             _VALID_PROPOSAL_INPUT,
             name="A-Malibu",
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Malibu"),
         )
         proposal_b_input = dict(
             _VALID_PROPOSAL_INPUT,
             name="B-DelMar",
-            searchFilters={"city": "Del Mar"},
-            searchUrl="explore/listings/for-sale?city=Del%20Mar",
+            searchFilters=filters(city="Del Mar"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Del Mar"),
         )
 
         proposed_a, proposed_b = await asyncio.gather(
@@ -277,8 +278,8 @@ async def test_a_proposalid_from_one_user_is_refused_with_another_users_token() 
         proposal_c_input = dict(
             _VALID_PROPOSAL_INPUT,
             name="A-SecondSearch",
-            searchFilters={"city": "Santa Monica"},
-            searchUrl="explore/listings/for-sale?city=Santa%20Monica",
+            searchFilters=filters(city="Santa Monica"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Santa Monica"),
         )
         proposed_c = await client.call_tool(
             "propose_saved_search", {"params": proposal_c_input}, meta={META_TOKEN_KEY: TOKEN_A}
@@ -317,14 +318,14 @@ async def test_criteria_did_not_swap_between_concurrent_users() -> None:
         proposal_a_input = dict(
             _VALID_PROPOSAL_INPUT,
             name="A-Malibu",
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Malibu"),
         )
         proposal_b_input = dict(
             _VALID_PROPOSAL_INPUT,
             name="B-DelMar",
-            searchFilters={"city": "Del Mar"},
-            searchUrl="explore/listings/for-sale?city=Del%20Mar",
+            searchFilters=filters(city="Del Mar"),
+            searchUrl=criteria_url("explore/listings/for-sale", city="Del Mar"),
         )
         proposed_a, proposed_b = await asyncio.gather(
             client.call_tool(
