@@ -19,6 +19,7 @@ from unittest.mock import AsyncMock
 from mcp.server.fastmcp import FastMCP
 import pytest
 
+from _criteria import criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.errors import SavedSearchUpstreamError
 from vesta_saved_search.fingerprint import criteria_fingerprint
@@ -52,7 +53,7 @@ def _record(**overrides: Any) -> SavedSearchRecord:
         "saved_search_id": 42,
         "name": "Del Mar Homes",
         "search_mode": "forSale",
-        "search_filters": {"city": "Del Mar"},
+        "search_filters": filters(city="Del Mar"),
         "search_url": "explore/listings/saved-search/42/for-sale?city=Del%20Mar",
         "notification_frequency": "daily",
         "new_listings_count": 0,
@@ -68,9 +69,9 @@ def _params(**overrides: Any) -> UpdateSavedSearchParams:
         "savedSearchId": 42,
         "name": "Del Mar Homes",
         "nameWasGenerated": False,
-        "searchFilters": {"city": "Del Mar"},
+        "searchFilters": filters(city="Del Mar"),
         "esQuery": '{"bool": {}}',
-        "searchUrl": "explore/listings/saved-search/42/for-sale?city=Del%20Mar",
+        "searchUrl": criteria_url("explore/listings/saved-search/42/for-sale", city="Del Mar"),
         "searchMode": "forSale",
         "criteriaSummary": "Del Mar, for sale",
         "unsupportedFilters": [],
@@ -156,7 +157,7 @@ async def test_frequency_only_change_is_ready() -> None:
 
 async def test_rename_colliding_with_another_record_returns_name_exists() -> None:
     stored = _record(saved_search_id=42, name="Del Mar Homes")
-    other = _record(saved_search_id=7, name="Malibu Homes", search_filters={"city": "Malibu"})
+    other = _record(saved_search_id=7, name="Malibu Homes", search_filters=filters(city="Malibu"))
     client = _client([stored, other])
     app = _app_with(client, ProposalStore())
 
@@ -181,16 +182,16 @@ async def test_renaming_to_its_own_current_name_is_not_a_collision() -> None:
 
 
 async def test_criteria_change_duplicating_another_record_returns_criteria_already_saved() -> None:
-    stored = _record(saved_search_id=42, search_filters={"city": "Del Mar"})
-    other = _record(saved_search_id=7, name="Malibu Homes", search_filters={"city": "Malibu"})
+    stored = _record(saved_search_id=42, search_filters=filters(city="Del Mar"))
+    other = _record(saved_search_id=7, name="Malibu Homes", search_filters=filters(city="Malibu"))
     client = _client([stored, other])
     app = _app_with(client, ProposalStore())
 
     result = await _propose(
         app,
         _params(
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -207,8 +208,8 @@ async def test_criteria_change_url_inconsistent_with_filters_is_invalid() -> Non
     result = await _propose(
         app,
         _params(
-            searchFilters={"area": "17"},
-            searchUrl="explore/listings/saved-search/42/for-sale?area=11",
+            searchFilters=filters(area="17"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", area="11"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -225,8 +226,8 @@ async def test_criteria_change_stashes_a_ready_update_proposal() -> None:
     result = await _propose(
         app,
         _params(
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -236,7 +237,7 @@ async def test_criteria_change_stashes_a_ready_update_proposal() -> None:
     assert proposal is not None
     assert proposal.action == "update"
     assert proposal.payload["saved_search_id"] == 42
-    assert proposal.payload["change"]["search_filters"] == {"city": "Malibu"}
+    assert proposal.payload["change"]["search_filters"] == filters(city="Malibu")
 
 
 async def test_create_shaped_url_from_the_model_cannot_corrupt_the_stored_path() -> None:
@@ -254,9 +255,9 @@ async def test_create_shaped_url_from_the_model_cannot_corrupt_the_stored_path()
     result = await _propose(
         app,
         _params(
-            searchFilters={"city": "Malibu"},
+            searchFilters=filters(city="Malibu"),
             # A create-shaped URL -- no saved-search/<id>/ path segment.
-            searchUrl="explore/listings/for-sale?city=Malibu",
+            searchUrl=criteria_url("explore/listings/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -264,7 +265,10 @@ async def test_create_shaped_url_from_the_model_cannot_corrupt_the_stored_path()
     assert result[UPDATE_SAVED_SEARCH_KEY]["status"] == "ready"
     proposal = store.get(result[UPDATE_SAVED_SEARCH_KEY]["proposalId"], user_key_from_token(TOKEN))
     assert proposal is not None
-    assert proposal.payload["change"]["new_search_url_query"] == "city=Malibu"
+    # Only the query string is kept: no path, and the three keys every real criteria set carries.
+    assert proposal.payload["change"]["new_search_url_query"] == (
+        "city=Malibu&status=active&mode=forSale&sortBy=new"
+    )
     assert "new_search_url_query" in proposal.payload["change"]
     # No key in the stashed change carries a full URL/path at all.
     assert all(
@@ -277,7 +281,7 @@ async def test_generated_name_collision_on_rename_never_asks_the_user() -> None:
     GENERATED name colliding on rename must silently regenerate/fall back,
     never surface name_exists the way a user-stated collision does."""
     stored = _record(saved_search_id=42, name="Del Mar Homes")
-    other = _record(saved_search_id=7, name="Malibu Homes", search_filters={"city": "Malibu"})
+    other = _record(saved_search_id=7, name="Malibu Homes", search_filters=filters(city="Malibu"))
     client = _client([stored, other])
     app = _app_with(client, ProposalStore())
 
@@ -290,7 +294,7 @@ async def test_generated_name_collision_on_rename_never_asks_the_user() -> None:
 
 async def test_generated_name_collision_on_rename_falls_back_after_two_attempts() -> None:
     stored = _record(saved_search_id=42, name="Del Mar Homes")
-    other = _record(saved_search_id=7, name="Malibu Homes", search_filters={"city": "Malibu"})
+    other = _record(saved_search_id=7, name="Malibu Homes", search_filters=filters(city="Malibu"))
     client = _client([stored, other])
     store = ProposalStore()
     app = _app_with(client, store)
@@ -361,8 +365,8 @@ async def test_unmappable_search_mode_does_not_block_a_criteria_change() -> None
     result = await _propose(
         app,
         _params(
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -377,7 +381,7 @@ async def test_rename_and_criteria_change_together_is_rejected_by_diff() -> None
     proves the guard fires only when BOTH the name and the criteria have
     genuinely changed relative to what's stored, not merely because both
     fields happen to be present on the call."""
-    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters={"city": "Del Mar"})
+    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters=filters(city="Del Mar"))
     client = _client([stored])
     app = _app_with(client, ProposalStore())
 
@@ -385,8 +389,8 @@ async def test_rename_and_criteria_change_together_is_rejected_by_diff() -> None
         app,
         _params(
             name="New Name",
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -401,13 +405,13 @@ async def test_resending_unchanged_criteria_alongside_a_real_rename_is_allowed()
     searchFilters alongside a genuine rename must NOT trip the
     one-change-per-call rule -- only a call where criteria actually differs
     counts as a criteria change."""
-    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters={"city": "Del Mar"})
+    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters=filters(city="Del Mar"))
     client = _client([stored])
     app = _app_with(client, ProposalStore())
 
     result = await _propose(
         app,
-        _params(name="New Name", searchFilters={"city": "Del Mar"}),
+        _params(name="New Name", searchFilters=filters(city="Del Mar")),
         _FakeCtx(TOKEN),
     )
 
@@ -461,7 +465,7 @@ async def test_criteria_bundle_requires_esquery_url_and_mode_together() -> None:
     """searchFilters alone, without esQuery/searchUrl/searchMode, is rejected
     at the params-validation layer -- never reaches `_propose_update` at all."""
     with pytest.raises(ValueError, match="searchFilters, esQuery, searchUrl and searchMode"):
-        UpdateSavedSearchParams(savedSearchId=42, searchFilters={"city": "Malibu"})
+        UpdateSavedSearchParams(savedSearchId=42, searchFilters=filters(city="Malibu"))
 
 
 async def test_criteria_summary_required_whenever_name_or_criteria_present() -> None:
@@ -540,7 +544,7 @@ async def test_unknown_stored_frequency_does_not_block_a_genuine_no_change() -> 
     stored = _record(
         saved_search_id=42,
         name="Del Mar Homes",
-        search_filters={"city": "Del Mar"},
+        search_filters=filters(city="Del Mar"),
         search_mode="forSale",
         notification_frequency="unknown",
     )
@@ -551,9 +555,9 @@ async def test_unknown_stored_frequency_does_not_block_a_genuine_no_change() -> 
         app,
         UpdateSavedSearchParams(
             savedSearchId=42,
-            searchFilters={"city": "Del Mar"},
+            searchFilters=filters(city="Del Mar"),
             esQuery='{"bool": {}}',
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Del%20Mar",
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Del Mar"),
             searchMode="forSale",
             criteriaSummary="Del Mar, for sale",
         ),
@@ -589,11 +593,11 @@ async def test_rename_and_criteria_together_rejected_before_duplicate_check() ->
     searches must report the combination problem, not `criteria_already_saved`,
     so the caller isn't misled into thinking fixing the duplicate alone would
     let the call through."""
-    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters={"city": "Del Mar"})
+    stored = _record(saved_search_id=42, name="Del Mar Homes", search_filters=filters(city="Del Mar"))
     other = _record(
         saved_search_id=7,
         name="Malibu Homes",
-        search_filters={"city": "Malibu"},
+        search_filters=filters(city="Malibu"),
         search_url="explore/listings/saved-search/7/for-sale?city=Malibu",
     )
     client = _client([stored, other])
@@ -603,8 +607,8 @@ async def test_rename_and_criteria_together_rejected_before_duplicate_check() ->
         app,
         _params(
             name="New Name",
-            searchFilters={"city": "Malibu"},
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Malibu",
+            searchFilters=filters(city="Malibu"),
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Malibu"),
         ),
         _FakeCtx(TOKEN),
     )
@@ -660,7 +664,7 @@ async def test_no_change_response_omits_notification_frequency_when_not_requeste
     """The other half of the `no_change` echo: a no-op driven purely by
     resending unchanged criteria, with no `notificationFrequency` on the
     call at all, must not fabricate one in the response."""
-    stored = _record(saved_search_id=42, search_filters={"city": "Del Mar"}, search_mode="forSale")
+    stored = _record(saved_search_id=42, search_filters=filters(city="Del Mar"), search_mode="forSale")
     client = _client([stored])
     app = _app_with(client, ProposalStore())
 
@@ -668,9 +672,9 @@ async def test_no_change_response_omits_notification_frequency_when_not_requeste
         app,
         UpdateSavedSearchParams(
             savedSearchId=42,
-            searchFilters={"city": "Del Mar"},
+            searchFilters=filters(city="Del Mar"),
             esQuery='{"bool": {}}',
-            searchUrl="explore/listings/saved-search/42/for-sale?city=Del%20Mar",
+            searchUrl=criteria_url("explore/listings/saved-search/42/for-sale", city="Del Mar"),
             searchMode="forSale",
             criteriaSummary="Del Mar, for sale",
         ),

@@ -1,7 +1,7 @@
 """The record shape this client hands back, decoded once and correctly.
 
 One dataclass, built in exactly one place (:func:`SavedSearchRecord.from_api`), so
-none of the five traps documented on :mod:`vesta_saved_search.client` can be
+none of the five silent traps documented on :mod:`vesta_saved_search.client` can be
 half-applied by a caller who forgot one of them.
 """
 

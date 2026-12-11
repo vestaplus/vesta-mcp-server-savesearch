@@ -10,6 +10,7 @@ exactly the kind of drift that would make one of the two checks decorative.
 
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 from urllib.parse import parse_qs, urlparse
@@ -131,6 +132,56 @@ def url_matches_filters(search_url: str, search_filters: dict[str, Any]) -> bool
     return True
 
 
+#: Every search created through this server must come from the property server's
+#: `build_saved_search_input`, whose links all start like this. A link a model wrote by hand
+#: (`/explore?mode=forSale&...`) does not, and the saved record would point at the wrong page.
+REQUIRED_SEARCH_URL_PREFIX = "explore/listings/"
+
+#: (casefolded key, how to show it). `SortBy` is required on create and the GuestSite API does not
+#: default it (found 2026-08-13, commit db63868); `mode` and `status` are always set by the
+#: property server. The match is case-insensitive because the API stores `SortBy` as `sortBy`.
+_REQUIRED_FILTER_KEYS = (("sortby", "SortBy"), ("mode", "mode"), ("status", "status"))
+
+_PROPERTY_SERVER_HINT = (
+    "These criteria did not come from build_saved_search_input: run property_search first and "
+    "pass its searchFilters, esQuery and searchUrl through unchanged."
+)
+
+
+def criteria_shape_problems(search_filters: dict[str, Any], search_url: str, es_query: str) -> list[str]:
+    """What is missing from criteria that did not come from the property server.
+
+    A routing miss must not become a wrong saved search. When the model builds criteria by hand
+    it invents filter names, a query and a link, and this server used to accept them
+    (`url_matches_filters` only checks that the link agrees with the filters, and a hand-built
+    pair agrees with itself). The API then refused the save with `SortBy is required`, or worse,
+    a default would have saved an invented search.
+
+    Deliberately small: it checks the SHAPE the property server always produces, and does not
+    copy that server's filter vocabulary, so the two repos cannot drift apart on field names.
+    Returns an empty list when the criteria look right.
+    """
+    problems: list[str] = []
+    present = {str(key).casefold(): value for key, value in search_filters.items()}
+    for key, label in _REQUIRED_FILTER_KEYS:
+        if present.get(key) in (None, "", [], {}):
+            problems.append(f"searchFilters.{label} is missing")
+    if not search_url.startswith(REQUIRED_SEARCH_URL_PREFIX):
+        problems.append(f"searchUrl must start with {REQUIRED_SEARCH_URL_PREFIX}")
+    try:
+        query = json.loads(es_query)
+    except (TypeError, ValueError):
+        query = None
+    if not isinstance(query, dict) or not isinstance(query.get("bool"), dict):
+        problems.append("esQuery must be a JSON object with a bool query")
+    return problems
+
+
+def criteria_shape_message(problems: list[str]) -> str:
+    """The message the model reads when `criteria_shape_problems` found something."""
+    return f"{'; '.join(problems)}. {_PROPERTY_SERVER_HINT}"
+
+
 def mentions_unsupported_filter(name: str, unsupported_filters: list[str]) -> bool:
     """True if `name` appears to reference something in `unsupported_filters`.
 
@@ -244,6 +295,9 @@ def dedupe_fallback_name(
 
 
 __all__ = [
+    "REQUIRED_SEARCH_URL_PREFIX",
+    "criteria_shape_message",
+    "criteria_shape_problems",
     "dedupe_fallback_name",
     "fallback_name",
     "find_by_fingerprint",

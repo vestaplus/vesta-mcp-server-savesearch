@@ -2,10 +2,10 @@
 
 No tool calls the API directly; every one goes through :class:`SavedSearchClient`.
 
-This API has five separate traps, verified directly against dev (see
+This API has six separate traps, verified directly against dev (see
 ``scratch/adhoc/record_n2_dev_fixtures.py`` in the orchestrator repo and
-``tests/fixtures/guestsite_dev/`` in this one), and **every one of them fails
-silently**:
+``tests/fixtures/guestsite_dev/`` in this one). **Five of them fail silently**; the
+sixth fails loudly but only at the very end of a save:
 
 1. **Double-decode.** The create/update response's `savedSearch` field is a JSON
    *string* containing a JSON *array*: `"savedSearch": "[{...}]"`.
@@ -18,8 +18,15 @@ silently**:
 5. **`PageSize` defaults to 15** and silently truncates. `list()` requests a large
    explicit page size and walks pages until one comes back short, so this is never
    the caller's problem.
+6. **`SortBy` is required on create; the API does not default it.** Omitting it is
+   rejected outright (`SearchFilters.SortBy: The SortBy field is required`), but only
+   after the user has confirmed. A default would be worse: the save would succeed with
+   whatever criteria the model invented. This one is NOT handled here: it is refused
+   up front by :func:`vesta_saved_search.naming.criteria_shape_problems` (S22.3,
+   VA-587), together with the other signs of criteria that did not come from the
+   property server. Found 2026-08-13 (commit ``db63868``).
 
-Handling all five in one place means a call site cannot forget one of them —
+Handling the first five in one place means a call site cannot forget one of them —
 five call sites each remembering five traps is twenty-five chances to be wrong.
 
 ✅ **The page-walking parameter name is now verified against a real paginated

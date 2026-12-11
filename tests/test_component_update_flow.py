@@ -18,6 +18,7 @@ import httpx
 from mcp.shared.memory import create_connected_server_and_client_session
 import pytest
 
+from _criteria import VALID_ES_QUERY, criteria_url, filters
 from vesta_saved_search.client import SavedSearchClient
 from vesta_saved_search.es_query_client import EsQueryClient
 from vesta_saved_search.identity import META_TOKEN_KEY
@@ -233,9 +234,9 @@ async def test_delete_ordering_propose_save_then_propose_delete_then_confirm() -
                 "params": {
                     "name": "A New Save",
                     "nameWasGenerated": False,
-                    "searchFilters": {"city": "Santa Monica"},
-                    "esQuery": "{}",
-                    "searchUrl": "explore/listings/for-sale?city=Santa%20Monica",
+                    "searchFilters": filters(city="Santa Monica"),
+                    "esQuery": VALID_ES_QUERY,
+                    "searchUrl": criteria_url("explore/listings/for-sale", city="Santa Monica"),
                     "searchMode": "forSale",
                     "criteriaSummary": "Santa Monica, for sale",
                     "unsupportedFilters": [],
